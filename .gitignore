@@ -1,0 +1,35 @@
+# Dependencies and generated site files
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# Local system and environment files
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# Local font files imported or copied into the project
+*.ttf
+*.otf
+*.woff
+*.woff2
+
+# Local databases, browser snapshots, and user workspace data
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.ldb
+.local-data/
+local-data/
+user-data/
+backups/
+exports/
+
+# Exported backups may be renamed by the user
+*backup*.json
+*.backup.json
+*.inkflow*.json
