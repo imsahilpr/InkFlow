@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { extractFontMetadata, fontFamilyFor, fontShorthandFor, inspectFontFile, loadFontFace, unloadFontFace, validateFontBinary } from './fontFace.ts'
 import type { HandwritingFont } from '../types/index.ts'
+import { bundledFontUrl } from './bundledFont.ts'
 
 function font(id: string): HandwritingFont {
   return { id, name: id, file: new Blob([new Uint8Array([0, 1, 0, 0, ...Array(8).fill(0)])]), preview: '', createdAt: '' }
@@ -89,6 +91,19 @@ function installFontFaceMock(load: () => Promise<void> = async () => {}) {
 
 test('creates a stable, CSS-safe family name', () => {
   assert.equal(fontFamilyFor('font-1_ab'), 'InkFlow_font1ab')
+})
+
+test('resolves the bundled font below the deployed GitHub Pages base path', () => {
+  assert.equal(bundledFontUrl('https://example.github.io/InkFlow/'), 'https://example.github.io/InkFlow/fonts/MyHandwriting.ttf')
+  assert.equal(bundledFontUrl('http://localhost:5173/'), 'http://localhost:5173/fonts/MyHandwriting.ttf')
+})
+
+test('bundled MyHandwriting.ttf is a valid, readable TrueType font', async () => {
+  const bytes = await readFile(new URL('../../public/fonts/MyHandwriting.ttf', import.meta.url))
+  const bundled = new File([bytes], 'MyHandwriting.ttf', { type: 'font/ttf' })
+  await validateFontBinary(bundled)
+  const metadata = await extractFontMetadata(bundled)
+  assert.ok(metadata.family || metadata.name)
 })
 
 test('waits for loading and registers a font face only once', async () => {

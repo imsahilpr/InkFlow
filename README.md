@@ -39,6 +39,7 @@ InkFlow uses view-state navigation rather than URL routes. Refreshing the deploy
 
 ### Font library
 
+- `public/fonts/MyHandwriting.ttf` is bundled with InkFlow, registered through the same local browser font-loading path, listed as **MyHandwriting**, and selected by default for new assignments. It is served from Vite's configured base path, including GitHub Pages repository paths. It is app-shipped and is not copied into local backups or IndexedDB.
 - Import genuine `.ttf` or `.otf` files up to 50 MB. InkFlow checks SFNT structure and asks the browser to parse the font before saving it.
 - Read family, full name, style, and weight metadata when available. Font bytes and metadata stay in local IndexedDB.
 - Preview a font with custom text, select it in Studio, use it for Canvas rendering and PDF export, or remove it from the library.

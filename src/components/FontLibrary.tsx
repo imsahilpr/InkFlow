@@ -56,7 +56,7 @@ export function FontCard({ font, onDelete, compact = false }: FontCardProps) {
       {font.family && <p className="font-meta-details">{font.family} · {font.style || 'normal'} · {font.weight || 400}</p>}
       {!compact && <label className="font-preview-input-label">Preview text<input aria-label={`Custom preview text for ${font.name}`} value={previewText} maxLength={180} onChange={(event) => setPreviewText(event.target.value)} placeholder="Type text to preview this font" /></label>}
       <FontPreview font={font} text={previewText} />
-      <div className="font-card-bottom"><span className={hasFontData ? 'font-ready' : 'font-data-missing'}>{hasFontData && <CheckCircle2 size={12} />}{hasFontData ? 'Stored on this device' : 'Font data unavailable'}</span><button type="button" className="font-delete-button" title={`Delete ${font.name}`} aria-label={`Delete ${font.name}`} onClick={() => onDelete(font)}><Trash2 size={14} /></button></div>
+      <div className="font-card-bottom"><span className={hasFontData ? 'font-ready' : 'font-data-missing'}>{hasFontData && <CheckCircle2 size={12} />}{font.builtIn ? 'Included with InkFlow' : hasFontData ? 'Stored on this device' : 'Font data unavailable'}</span>{!font.builtIn && <button type="button" className="font-delete-button" title={`Delete ${font.name}`} aria-label={`Delete ${font.name}`} onClick={() => onDelete(font)}><Trash2 size={14} /></button>}</div>
     </article>
   )
 }

@@ -50,6 +50,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 button:disabled { opacity: .65; cursor: wait; }
 
 .app-shell { min-height: 100vh; }
+.app-footer { margin: 0 0 0 248px; padding: 18px 18px max(18px, env(safe-area-inset-bottom)); color: var(--text-faint); font-size: 10px; line-height: 1.5; text-align: center; }
+.app-footer-content { display: inline-flex; max-width: 100%; align-items: center; justify-content: center; flex-wrap: wrap; gap: 7px; }
+.app-footer-content img { display: block; width: 34px; height: 13px; flex: 0 0 auto; object-fit: contain; }
+.app-footer-link { display: inline-block; color: inherit; text-decoration: none; cursor: pointer; transition: opacity .15s ease; }
+.app-footer-link:hover { opacity: .76; }
+.app-footer-link:focus-visible { border-radius: 3px; outline: 2px solid var(--accent); outline-offset: 4px; }
+.studio-footer { margin-left: 0; }
 .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 5; display: flex; width: 248px; flex-direction: column; padding: 26px 16px 17px; border-right: 1px solid var(--border); background: var(--surface); }
 .brand { display: flex; align-items: center; gap: 10px; width: fit-content; margin: 0 0 30px 4px; padding: 0; border: 0; background: none; font-size: 21px; font-weight: 680; letter-spacing: -.065em; cursor: pointer; }
 .brand-mark { display: grid; width: 29px; height: 29px; place-items: center; border-radius: 9px; color: #fff; background: linear-gradient(140deg, #8074ee, #594cc8); box-shadow: 0 4px 10px #6256d933; }
@@ -451,6 +458,8 @@ input[type="range"] { width: 100%; height: 3px; accent-color: var(--accent); cur
   .local-note { width: 100%; justify-content: center; margin-inline: 0; font-size: 0; }
   .main-area { margin-left: 68px; }
   .studio-main { margin-left: 0; }
+  .app-footer { margin-left: 68px; }
+  .studio-footer { margin-left: 0; }
   .dashboard-columns { grid-template-columns: 1fr; }
   .right-column { grid-template-columns: 1fr 1fr; align-items: start; }
   .quiet-create { grid-column: 1 / -1; }
@@ -462,6 +471,7 @@ input[type="range"] { width: 100%; height: 3px; accent-color: var(--accent); cur
 }
 @media (max-width: 620px) {
   body { min-width: 320px; }
+  .app-footer { padding-inline: 12px; font-size: 9px; }
   .page-wrap { padding: 35px 19px 45px; }
   .page-header { align-items: flex-start; flex-direction: column; margin-bottom: 22px; }
   .page-header h1 { font-size: 30px; }

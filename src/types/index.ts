@@ -92,6 +92,8 @@ export interface PersonalGlyph {
 
 export interface HandwritingFont {
   id: string
+  /** App-bundled fonts are available locally but are not user-owned IndexedDB records. */
+  builtIn?: boolean
   name: string
   /** Metadata read from the font's SFNT name and OS/2 tables when available. */
   family?: string

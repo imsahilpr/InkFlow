@@ -11,7 +11,9 @@ import { forgetRenderableGlyph } from './rendering/personalGlyphs'
 import { createWorkspaceBackup, readWorkspaceBackup } from './storage/backup'
 import { assignmentStorage, fontStorage, handwritingStorage, workspaceStorage } from './storage/indexedDb'
 import { inspectFontFile, loadFontFace, sha256, unloadFontFace } from './fonts/fontFace'
+import { BUNDLED_HANDWRITING_FONT_ID, getBundledHandwritingFont } from './fonts/bundledFont'
 import { DEFAULT_DOCUMENT_SETTINGS, type Assignment, type HandwritingFont, type HandwritingSample, type PersonalGlyph } from './types'
+import cigaretteImage from './assets/cigarette.png'
 
 function newAssignment(): Assignment {
   const now = new Date().toISOString()
@@ -20,7 +22,7 @@ function newAssignment(): Assignment {
     id,
     title: '',
     content: '',
-    handwritingFontId: null,
+    handwritingFontId: BUNDLED_HANDWRITING_FONT_ID,
     paperStyle: 'ruled',
     fontSize: DEFAULT_DOCUMENT_SETTINGS.fontSize,
     lineSpacing: DEFAULT_DOCUMENT_SETTINGS.lineSpacing,
@@ -77,6 +79,7 @@ export default function App() {
   const [view, setView] = useState<AppView>('dashboard')
   const [assignments, setAssignments] = useState<Assignment[]>([])
   const [fonts, setFonts] = useState<HandwritingFont[]>([])
+  const [bundledFont, setBundledFont] = useState<HandwritingFont | null>(null)
   const [samples, setSamples] = useState<HandwritingSample[]>([])
   const [personalGlyphs, setPersonalGlyphs] = useState<PersonalGlyph[]>([])
   const [activeAssignment, setActiveAssignment] = useState<Assignment | null>(null)
@@ -88,6 +91,7 @@ export default function App() {
   const [darkMode, setDarkMode] = useState(() => {
     try { return localStorage.getItem('inkflow-theme') !== 'light' } catch { return true }
   })
+  const availableFonts = bundledFont ? [bundledFont, ...fonts] : fonts
 
   const refreshData = useCallback(async () => {
     const [savedAssignments, savedFonts, savedSamples, savedGlyphs] = await Promise.all([assignmentStorage.getAll(), fontStorage.getAll(), handwritingStorage.getSamples(), handwritingStorage.getGlyphs()])
@@ -99,15 +103,16 @@ export default function App() {
 
   useEffect(() => {
     let mounted = true
-    Promise.allSettled([assignmentStorage.getAll(), fontStorage.getAll(), handwritingStorage.getSamples(), handwritingStorage.getGlyphs()])
-      .then(([assignmentsResult, fontsResult, samplesResult, glyphsResult]) => {
+    Promise.allSettled([assignmentStorage.getAll(), fontStorage.getAll(), handwritingStorage.getSamples(), handwritingStorage.getGlyphs(), getBundledHandwritingFont()])
+      .then(([assignmentsResult, fontsResult, samplesResult, glyphsResult, bundledFontResult]) => {
         if (!mounted) return
         const errors: string[] = []
         if (assignmentsResult.status === 'fulfilled') setAssignments(assignmentsResult.value); else errors.push('assignments')
         if (fontsResult.status === 'fulfilled') setFonts(fontsResult.value); else errors.push('fonts')
         if (samplesResult.status === 'fulfilled') setSamples(samplesResult.value); else errors.push('handwriting sheets')
         if (glyphsResult.status === 'fulfilled') setPersonalGlyphs(glyphsResult.value); else errors.push('glyphs')
-        const failed = [assignmentsResult, fontsResult, samplesResult, glyphsResult].find((result) => result.status === 'rejected')
+        if (bundledFontResult.status === 'fulfilled') setBundledFont(bundledFontResult.value); else errors.push('bundled font')
+        const failed = [assignmentsResult, fontsResult, samplesResult, glyphsResult, bundledFontResult].find((result) => result.status === 'rejected')
         if (errors.length) setNotice({ text: `Could not open saved ${errors.join(', ')}. Other local data is available. ${messageFrom(failed?.status === 'rejected' ? failed.reason : undefined)}`, error: true })
       })
       .finally(() => { if (mounted) setLoading(false) })
@@ -135,7 +140,7 @@ export default function App() {
 
   const beginNew = () => { setActiveAssignment(newAssignment()); setView('studio'); setNotice(null) }
   const openAssignment = (assignment: Assignment) => {
-    setActiveAssignment(assignmentForEditor(assignment, fonts))
+    setActiveAssignment(assignmentForEditor(assignment, availableFonts))
     setView('studio')
     setNotice(null)
   }
@@ -186,7 +191,7 @@ export default function App() {
       }
       pendingFontChecksums.current.add(checksum)
       ownsChecksumLock = true
-      for (const savedFont of fonts) {
+      for (const savedFont of availableFonts) {
         let savedChecksum = savedFont.checksum || ''
         if (!savedChecksum && savedFont.file && typeof savedFont.file.arrayBuffer === 'function') {
           try { savedChecksum = await sha256(savedFont.file) } catch { /* Keep a damaged old record removable without blocking other uploads. */ }
@@ -228,6 +233,7 @@ export default function App() {
   }
 
   const deleteFont = async (font: HandwritingFont) => {
+    if (font.builtIn) return
     if (!window.confirm(`Remove “${font.name}” from this device?`)) return
     try {
       await fontStorage.delete(font.id)
@@ -313,7 +319,7 @@ export default function App() {
       backup.glyphs.forEach((glyph) => forgetRenderableGlyph(glyph.id))
       setActiveAssignment((current) => {
         const restored = backup.assignments.find((assignment) => assignment.id === current?.id)
-        return current && restored ? assignmentForEditor(restored, [...fonts, ...backup.fonts]) : current
+        return current && restored ? assignmentForEditor(restored, [...availableFonts, ...backup.fonts]) : current
       })
       await refreshData()
       setNotice({ text: 'Backup restored. Matching records were updated and other local data was kept.', error: false })
@@ -330,15 +336,20 @@ export default function App() {
         {loading ? <div className="loading-state"><span className="spinner" /> Opening your local workspace…</div> : view === 'dashboard' ? (
           <Dashboard assignments={assignments} fonts={fonts} onNew={beginNew} onOpen={openAssignment} onDelete={deleteAssignment} onAddFont={addFont} onDeleteFont={deleteFont} onViewFonts={() => setView('fonts')} />
         ) : view === 'studio' && activeAssignment ? (
-          <Studio assignment={activeAssignment} fonts={fonts} personalGlyphs={personalGlyphs} saving={saving} darkMode={darkMode} onChange={setActiveAssignment} onSave={saveAssignment} onBack={() => { setView('dashboard'); setNotice(null) }} onOpenFonts={() => navigate('fonts')} onOpenHandwriting={() => navigate('handwriting')} onOpenSettings={() => navigate('settings')} onToggleTheme={() => setDarkMode((current) => !current)} onNotify={(text, error) => setNotice({ text, error })} />
+          <Studio assignment={activeAssignment} fonts={availableFonts} personalGlyphs={personalGlyphs} saving={saving} darkMode={darkMode} onChange={setActiveAssignment} onSave={saveAssignment} onBack={() => { setView('dashboard'); setNotice(null) }} onOpenFonts={() => navigate('fonts')} onOpenHandwriting={() => navigate('handwriting')} onOpenSettings={() => navigate('settings')} onToggleTheme={() => setDarkMode((current) => !current)} onNotify={(text, error) => setNotice({ text, error })} />
         ) : view === 'fonts' ? (
-          <FontLibrary fonts={fonts} onUpload={(file) => { void addFont(file) }} onDelete={deleteFont} />
+          <FontLibrary fonts={availableFonts} onUpload={(file) => { void addFont(file) }} onDelete={deleteFont} />
         ) : view === 'handwriting' ? (
           <MyHandwriting samples={samples} glyphs={personalGlyphs} onAddSample={addSample} onDeleteSample={deleteSample} onSaveGlyph={saveGlyph} onDeleteGlyph={deleteGlyph} onUpdateGlyph={updateGlyph} onNotify={(text, error) => setNotice({ text, error })} />
         ) : (
           <LocalPages view="settings" fonts={fonts} assignments={assignments} darkMode={darkMode} backupBusy={backupBusy} onExportBackup={exportBackup} onImportBackup={importBackup} onBack={() => setView('dashboard')} onDeleteFont={deleteFont} />
         )}
       </main>
+      <footer className={view === 'studio' ? 'app-footer studio-footer' : 'app-footer'}>
+        <a className="app-footer-link" href="upi://pay?pa=sahil.prajapati@axisb&amp;pn=Sahil%20Prajapati&amp;cu=INR" aria-label="Support InkFlow with a UPI payment to Sahil Prajapati">
+          <span className="app-footer-content"><img src={cigaretteImage} alt="" aria-hidden="true" /><span>Like my work? Buy me a cigarette 🚬</span></span>
+        </a>
+      </footer>
       {notice && <div className={notice.error ? 'toast error-toast' : 'toast'} role={notice.error ? 'alert' : 'status'}>{notice.error ? <AlertCircle size={17} /> : <CheckCircle2 size={17} />}<span>{notice.text}</span><button className="toast-close" aria-label="Dismiss notification" onClick={() => setNotice(null)}><X size={15} /></button></div>}
     </div>
   )
