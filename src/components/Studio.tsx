@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ChevronDown, ImagePlus, Moon, PenLine, Save, Settings2, Shuffle, Sun, X } from 'lucide-react'
+import { useReducer, useState } from 'react'
+import { AlignCenter, AlignLeft, AlignRight, ArrowDownToLine, ChevronDown, Moon, PenLine, Save, Settings2, Shuffle, Sun, X } from 'lucide-react'
 import { CanvasHandwritingPreview } from './CanvasHandwritingPreview'
 import { GeneratedImagesGallery } from './GeneratedImagesGallery'
 import { PDFExportPanel } from './PDFExportPanel'
@@ -7,9 +7,10 @@ import { downloadPdf, generateAssignmentPdf, getExportDimensions, normalizePdfFi
 import type { PdfExportSettings } from '../export/pdfGenerator'
 import { generateAssignmentImages } from '../export/imageGenerator'
 import { selectGeneratedPages } from '../export/imageGenerator'
-import type { GeneratedImagePage, ImageExportSettings } from '../export/imageGenerator'
+import type { ImageExportSettings } from '../export/imageGenerator'
 import { createImagesZip, downloadZip } from '../export/imageZip'
-import type { Assignment, HandwritingFont, HandwritingRealismLevel, PageMargins, PaperStyle, TextAlignment, PersonalGlyph } from '../types'
+import { hasCurrentImagePreview, imageGenerationKey, imageOutputReducer, initialImageOutputState } from '../export/imageOutput'
+import { paperStyleForType, paperTypeFromLegacyStyle, type Assignment, type HandwritingFont, type HandwritingRealismLevel, type PageMargins, type PaperType, type TextAlignment, type PersonalGlyph } from '../types'
 
 interface StudioProps {
   assignment: Assignment
@@ -27,7 +28,7 @@ interface StudioProps {
   onNotify: (message: string, error: boolean) => void
 }
 
-const paperNames: Record<PaperStyle, string> = { ruled: 'Ruled', plain: 'Plain', grid: 'Grid' }
+const paperNames: Record<PaperType, string> = { 'classic-ruled': 'Classic Ruled', 'assignment-sheet': 'Assignment Sheet', plain: 'Plain', graph: 'Graph', dotted: 'Dotted' }
 const paperSizes = [
   { label: 'A4', width: 210, height: 297 },
   { label: 'A5', width: 148, height: 210 },
@@ -74,12 +75,13 @@ export function Studio({ assignment, fonts, personalGlyphs, saving, darkMode, on
   const [exportBusy, setExportBusy] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
   const [imageDialogOpen, setImageDialogOpen] = useState(false)
-  const [imageBusy, setImageBusy] = useState(false)
+  const [imageOutput, dispatchImageOutput] = useReducer(imageOutputReducer, initialImageOutputState)
   const [zipBusy, setZipBusy] = useState(false)
-  const [imageError, setImageError] = useState<string | null>(null)
   const [imageSettings, setImageSettings] = useState<ImageExportSettings>({ format: 'png' })
-  const [generatedImages, setGeneratedImages] = useState<GeneratedImagePage[]>([])
-  const [selectedImagePages, setSelectedImagePages] = useState<Set<number>>(new Set())
+  const generatedImages = imageOutput.pages
+  const selectedImagePages = imageOutput.selectedPageNumbers
+  const imageBusy = imageOutput.busy
+  const imageError = imageOutput.error || null
   const [exportSettings, setExportSettings] = useState<PdfExportSettings>({
     paperSize: exportPaperSize(assignment), orientation: exportOrientation(assignment), pageSelection: 'all', pageRange: '1', filename: normalizePdfFilename('', assignment.title),
   })
@@ -117,36 +119,32 @@ export function Studio({ assignment, fonts, personalGlyphs, saving, darkMode, on
     } finally { setExportBusy(false) }
   }
 
-  const generateImages = async () => {
-    setGeneratedImages([])
-    setSelectedImagePages(new Set())
-    setImageBusy(true)
-    setImageError(null)
+  const generateImages = async (force = false) => {
+    const generationKey = imageGenerationKey(assignment, selectedFont, imageSettings, personalGlyphs)
+    if (!force && hasCurrentImagePreview(imageOutput, generationKey)) return
+    dispatchImageOutput({ type: 'start' })
     try {
       const pages = await generateAssignmentImages(assignment, selectedFont, imageSettings)
-      setGeneratedImages(pages)
-      setSelectedImagePages(new Set(pages.map((page) => page.pageNumber)))
-      setImageDialogOpen(false)
-      if (!pages.length) setImageError('This assignment does not contain any pages to export.')
-      else onNotify(`${pages.length} ${pages.length === 1 ? 'page image is' : 'page images are'} ready in the gallery.`, false)
+      if (!pages.length) throw new Error('This assignment does not contain any pages to export.')
+      dispatchImageOutput({ type: 'success', pages, generationKey })
+      onNotify('Download complete.', false)
     } catch (error) {
-      setImageError(error instanceof Error ? error.message : 'InkFlow could not generate the page images. Try JPG format or a shorter assignment.')
-    } finally { setImageBusy(false) }
+      dispatchImageOutput({ type: 'failure', error: error instanceof Error ? error.message : 'InkFlow could not generate the page images. Try JPG format or a shorter assignment.' })
+    }
   }
 
   const downloadImagesZip = async () => {
     const pages = selectGeneratedPages(generatedImages, selectedImagePages)
     if (!pages.length) return
     setZipBusy(true)
-    setImageError(null)
+    dispatchImageOutput({ type: 'error', error: '' })
     try {
       const archive = await createImagesZip(pages)
       const name = (assignment.title.trim() || 'inkflow-assignment').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').replace(/[. ]+$/g, '').trim() || 'inkflow-assignment'
       downloadZip(archive, `${name}-pages.zip`)
-      setImageDialogOpen(false)
       onNotify('Download complete.', false)
     } catch (error) {
-      setImageError(error instanceof Error ? error.message : 'InkFlow could not create the ZIP archive.')
+      dispatchImageOutput({ type: 'error', error: error instanceof Error ? error.message : 'InkFlow could not create the ZIP archive.' })
     } finally { setZipBusy(false) }
   }
 
@@ -180,7 +178,7 @@ export function Studio({ assignment, fonts, personalGlyphs, saving, darkMode, on
           <button className="studio-icon-button theme-toggle" type="button" onClick={onToggleTheme} aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'} title={darkMode ? 'Light mode' : 'Dark mode'}>
             {darkMode ? <Sun size={16} /> : <Moon size={16} />}
           </button>
-          <button className="secondary-button export-trigger" type="button" onClick={() => { setImageError(null); setImageDialogOpen(true) }}><ArrowDownToLine size={14} /><span>Export</span></button>
+          <button className="secondary-button export-trigger" type="button" onClick={() => { dispatchImageOutput({ type: 'error', error: '' }); setImageDialogOpen(true) }}><ArrowDownToLine size={14} /><span>Export</span></button>
           <button className="primary-button save-button" onClick={onSave} disabled={saving}>{saving ? <><span className="spinner" /> Saving</> : <><Save size={15} /><span>Save</span></>}</button>
         </div>
       </header>
@@ -198,7 +196,7 @@ export function Studio({ assignment, fonts, personalGlyphs, saving, darkMode, on
           }}>
             {selectedPaperSize(assignment) === 'custom' && <option value="custom">Custom</option>}{paperSizes.map((size) => <option value={size.label} key={size.label}>{size.label}</option>)}
           </select></label>
-          <label className="toolbar-control toolbar-select"><span>Style</span><select aria-label="Paper style" value={assignment.paperStyle} onChange={(event) => update({ paperStyle: event.target.value as PaperStyle })}>{(Object.keys(paperNames) as PaperStyle[]).map((paper) => <option key={paper} value={paper}>{paperNames[paper]}</option>)}</select></label>
+          <label className="toolbar-control toolbar-select"><span>Paper type</span><select aria-label="Paper type" value={assignment.paperType ?? paperTypeFromLegacyStyle(assignment.paperStyle)} onChange={(event) => { const paperType = event.target.value as PaperType; update({ paperType, paperStyle: paperStyleForType(paperType) }) }}>{(Object.keys(paperNames) as PaperType[]).map((paperType) => <option key={paperType} value={paperType}>{paperNames[paperType]}</option>)}</select></label>
           <details className="toolbar-margin-menu"><summary>Margins <ChevronDown size={13} /></summary><div className="margin-popover"><span className="margin-popover-title">Page margins · mm</span><div className="margin-grid">{(['top', 'right', 'bottom', 'left'] as (keyof PageMargins)[]).map((side) => <label key={side} className="margin-input"><span>{side}</span><input aria-label={`${side} margin in millimeters`} type="number" min="0" max="50" value={assignment.margins[side]} onChange={(event) => updateMargin(side, Math.min(50, Math.max(0, Number(event.target.value))))} /></label>)}</div></div></details>
           <label className="toolbar-control toolbar-leading"><span>Line <output>{assignment.lineSpacing.toFixed(1)}×</output></span><input aria-label="Text line spacing" type="range" min="1.2" max="2.4" step="0.1" value={assignment.lineSpacing} onChange={(event) => update({ lineSpacing: Number(event.target.value) })} /></label>
         </div>
@@ -231,7 +229,6 @@ export function Studio({ assignment, fonts, personalGlyphs, saving, darkMode, on
         <section className="studio-page-stage" aria-label="Editable notebook page">
           <CanvasHandwritingPreview assignment={assignment} font={selectedFont} personalGlyphs={personalGlyphs} onChange={(changes) => update(changes)} />
         </section>
-        <GeneratedImagesGallery pages={generatedImages} selectedPageNumbers={selectedImagePages} onSelectionChange={setSelectedImagePages} onClear={() => { setGeneratedImages([]); setSelectedImagePages(new Set()) }} />
       </main>
       {imageDialogOpen && <div className="image-export-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !imageBusy && !zipBusy) setImageDialogOpen(false) }}><section className="image-export-panel" role="dialog" aria-modal="true" aria-labelledby="image-export-title">
         <header className="image-export-heading"><div><p className="gallery-kicker">LOCAL EXPORTS</p><h2 id="image-export-title">Export assignment</h2><p>Generate page images, download selected pages, or create a combined PDF.</p></div><button className="icon-button" type="button" aria-label="Close export options" disabled={imageBusy || zipBusy} onClick={() => setImageDialogOpen(false)}><X size={17} /></button></header>
@@ -243,8 +240,9 @@ export function Studio({ assignment, fonts, personalGlyphs, saving, darkMode, on
         <div className="export-hub-actions">
           <button className="secondary-button" type="button" disabled={imageBusy || zipBusy || !selectGeneratedPages(generatedImages, selectedImagePages).length} onClick={() => { void downloadImagesZip() }}><ArrowDownToLine size={14} /> {generatedImages.length > 0 && selectedImagePages.size === generatedImages.length ? 'Download all pages as ZIP' : 'Download selected pages as ZIP'}</button>
           <button className="secondary-button" type="button" disabled={imageBusy || zipBusy} onClick={openPdfExport}><ArrowDownToLine size={14} /> Export PDF…</button>
-          <button className="primary-button" type="button" disabled={imageBusy || zipBusy} onClick={() => { void generateImages() }}>{imageBusy ? 'Generating pages…' : <><ImagePlus size={14} /> Generate Images</>}</button>
+          <button className="primary-button" type="button" disabled={imageBusy || zipBusy} onClick={() => { void generateImages() }}>{imageBusy ? 'Generating pages…' : <><Save size={14} /> Save</>}</button>
         </div>
+        <GeneratedImagesGallery pages={generatedImages} selectedPageNumbers={selectedImagePages} onSelectionChange={(selectedPageNumbers) => dispatchImageOutput({ type: 'selection', selectedPageNumbers })} onClear={() => dispatchImageOutput({ type: 'remove' })} onRegenerate={() => { void generateImages(true) }} />
         <footer className="image-export-footer"><button className="secondary-button" type="button" disabled={imageBusy || zipBusy} onClick={() => setImageDialogOpen(false)}>Close</button></footer>
       </section></div>}
       {exportOpen && <PDFExportPanel settings={exportSettings} busy={exportBusy} error={exportError} onChange={updatePdfSettings} onClose={() => setExportOpen(false)} onExport={() => { void exportPdf() }} />}

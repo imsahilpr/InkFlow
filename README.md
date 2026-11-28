@@ -33,7 +33,7 @@ InkFlow uses view-state navigation rather than URL routes. Refreshing the deploy
 ### Workspace and Studio
 
 - Create, edit, save, reopen, and remove assignments.
-- Adjust paper style, margins, font size, line spacing, repeatable handwriting variation, and writing source.
+- Adjust paper type, margins, font size, line spacing, repeatable handwriting variation, and writing source. Choose Classic Ruled, Assignment Sheet, Plain, Graph, or Dotted; older assignments retain their original paper appearance.
 - Use the `⌘/Ctrl+N` shortcut to start an assignment.
 - Write directly on notebook paper with automatic pagination. Live pages, generated images, and PDFs share the same Canvas layout renderer.
 
@@ -55,8 +55,8 @@ InkFlow uses view-state navigation rather than URL routes. Refreshing the deploy
 ### PDF export
 
 - Export every page or selected page numbers/ranges as one combined PDF. The PDF keeps the assignment paper dimensions and uses a fixed print-quality resolution.
-- Export PNG or JPG pages at the same fixed print-quality resolution, then download pages individually, as a selection, or in a ZIP archive. Image exports show a simple High Quality label.
-- Pages use the shared Canvas renderer, including warm notebook paper, rules, margins, handwriting, and page decorations. PDF text is rasterized and is therefore not selectable/searchable.
+- Save in Image Output to generate and preview all PNG or JPG pages immediately. The output gallery supports individual downloads, page selection, regeneration, removal, and ZIP download. Image exports show a simple High Quality label.
+- Pages use the shared Canvas renderer, including paper type, assignment headers and signature footer, margins, handwriting, and page decorations. PDF text is rasterized and is therefore not selectable/searchable.
 - Page canvases are encoded and released one at a time. A generated image gallery is limited to 400 MB, and standard ZIP archives have a 4 GB size limit.
 
 ### Local backup

@@ -1,6 +1,7 @@
 import type { jsPDF as JsPdfDocument } from 'jspdf'
 import { fontFamilyFor, fontShorthandFor, loadFontFace } from '../fonts/fontFace.ts'
 import { iterateHandwritingPages } from '../rendering/handwritingRenderer.ts'
+import { assignmentRenderText } from '../rendering/notebookText.ts'
 import { loadRenderableGlyphs } from '../rendering/personalGlyphs.ts'
 import type { RenderablePersonalGlyph } from '../rendering/personalGlyphs.ts'
 import { handwritingStorage } from '../storage/indexedDb.ts'
@@ -84,7 +85,7 @@ export async function generateAssignmentPdf(
   const dimensions = assignment.paperDimensions
   const orientation = dimensions.width > dimensions.height ? 'landscape' : 'portrait'
   const fontFamily = font ? fontFamilyFor(font.id) : 'Arial'
-  const text = assignment.title.trim() ? `${assignment.title.trim()}\n\n${assignment.content}` : assignment.content
+  const text = assignmentRenderText(assignment.title, assignment.content, assignment.paperType)
   if (font) {
     await loadFontFace(font)
     await document.fonts.load(fontShorthandFor(font, assignment.fontSize), text)
@@ -101,6 +102,7 @@ export async function generateAssignmentPdf(
   const pixelRatio = 300 / 96
   const renderSettings = {
     paperStyle: assignment.paperStyle,
+    paperType: assignment.paperType,
     paperDimensions: dimensions,
     margins: assignment.margins,
     fontFamily,
@@ -116,6 +118,7 @@ export async function generateAssignmentPdf(
     notebookLineSpacing: assignment.notebookLineSpacing,
     notebookLineColor: assignment.notebookLineColor,
     showMarginLine: assignment.showMarginLine,
+    topicText: assignment.title,
     showDate: assignment.showDate,
     dateFormat: assignment.dateFormat,
     showPageNumbers: assignment.showPageNumbers,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowDownToLine, Check, Image as ImageIcon, Trash2 } from 'lucide-react'
+import { ArrowDownToLine, Check, Image as ImageIcon, RefreshCw, Trash2 } from 'lucide-react'
 import { downloadGeneratedImage } from '../export/imageGenerator'
 import type { GeneratedImagePage } from '../export/imageGenerator'
 
@@ -8,6 +8,7 @@ interface GeneratedImagesGalleryProps {
   selectedPageNumbers: Set<number>
   onSelectionChange: (selected: Set<number>) => void
   onClear: () => void
+  onRegenerate: () => void
 }
 
 function PageThumbnail({ page }: { page: GeneratedImagePage }) {
@@ -20,7 +21,7 @@ function PageThumbnail({ page }: { page: GeneratedImagePage }) {
   return url ? <img src={url} alt={`Preview of page ${page.pageNumber}`} loading="lazy" /> : <span className="generated-image-placeholder"><ImageIcon size={20} /></span>
 }
 
-export function GeneratedImagesGallery({ pages, selectedPageNumbers, onSelectionChange, onClear }: GeneratedImagesGalleryProps) {
+export function GeneratedImagesGallery({ pages, selectedPageNumbers, onSelectionChange, onClear, onRegenerate }: GeneratedImagesGalleryProps) {
   const allSelected = pages.length > 0 && selectedPageNumbers.size === pages.length
   const selectedCount = pages.filter((page) => selectedPageNumbers.has(page.pageNumber)).length
   const setAllSelected = (selected: boolean) => onSelectionChange(selected ? new Set(pages.map((page) => page.pageNumber)) : new Set())
@@ -50,6 +51,10 @@ export function GeneratedImagesGallery({ pages, selectedPageNumbers, onSelection
           </article>
         })}
       </div>
+      <footer className="generated-gallery-footer">
+        <span>{selectedCount} page{selectedCount === 1 ? '' : 's'} selected</span>
+        <div><button className="secondary-button" type="button" onClick={onRegenerate}><RefreshCw size={13} /> Regenerate</button><button className="secondary-button" type="button" onClick={onClear}><Trash2 size={13} /> Remove preview</button></div>
+      </footer>
     </section>
   )
 }

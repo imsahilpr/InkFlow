@@ -52,6 +52,11 @@ class FakeContext {
   setTransform() {}
   fillRect() { this.backgrounds.push(String(this.fillStyle)) }
   beginPath() {}
+  strokeRect() {}
+  roundRect() {}
+  rect() {}
+  arc() {}
+  fill() {}
   moveTo() {}
   lineTo() {}
   stroke() {}
@@ -138,6 +143,14 @@ test('exports each paper background through the shared Canvas renderer', async (
     const { canvases } = await makePdf({}, assignment.content, paperStyle)
     // The assignment paper style is passed to the same shared renderer used in preview.
     assert.ok(canvases[0].context.backgrounds.includes(expected), `${paperStyle} paper should paint its page background`)
+  }
+})
+
+test('PDF uses the Assignment Sheet header and footer from the shared renderer', async () => {
+  const { bytes, canvases } = await makePdf({}, assignment.content, assignment.paperStyle, { title: 'History', paperType: 'assignment-sheet' })
+  assert.equal(bytes.subarray(0, 5).toString(), '%PDF-')
+  for (const field of ['Topic', 'Date', 'Page No.', 'History', 'Teacher’s Signature']) {
+    assert.ok(canvases[0].context.drawn.includes(field), `${field} should appear in the Assignment Sheet PDF page bitmap`)
   }
 })
 

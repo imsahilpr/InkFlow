@@ -1,6 +1,7 @@
 import { fontFamilyFor, fontShorthandFor, loadFontFace } from '../fonts/fontFace.ts'
 import { iterateHandwritingPages } from '../rendering/handwritingRenderer.ts'
 import { loadRenderableGlyphs } from '../rendering/personalGlyphs.ts'
+import { assignmentRenderText } from '../rendering/notebookText.ts'
 import type { RenderablePersonalGlyph } from '../rendering/personalGlyphs.ts'
 import { handwritingStorage } from '../storage/indexedDb.ts'
 import type { Assignment, HandwritingFont, PaperDimensions } from '../types'
@@ -190,7 +191,7 @@ export async function generateAssignmentImages(
   createCanvas: CanvasFactory = () => document.createElement('canvas'),
   personalGlyphsOverride?: RenderablePersonalGlyph[],
 ): Promise<GeneratedImagePage[]> {
-  const text = assignment.title.trim() ? `${assignment.title.trim()}\n\n${assignment.content}` : assignment.content
+  const text = assignmentRenderText(assignment.title, assignment.content, assignment.paperType)
   const fontFamily = font ? fontFamilyFor(font.id) : 'Arial'
   if (font) {
     await loadFontFace(font)
@@ -207,6 +208,7 @@ export async function generateAssignmentImages(
   const dimensions = assignment.paperDimensions
   const renderSettings = {
     paperStyle: assignment.paperStyle,
+    paperType: assignment.paperType,
     paperDimensions: dimensions,
     margins: assignment.margins,
     fontFamily,
@@ -222,6 +224,7 @@ export async function generateAssignmentImages(
     notebookLineSpacing: assignment.notebookLineSpacing,
     notebookLineColor: assignment.notebookLineColor,
     showMarginLine: assignment.showMarginLine,
+    topicText: assignment.title,
     showDate: assignment.showDate,
     dateFormat: assignment.dateFormat,
     showPageNumbers: assignment.showPageNumbers,

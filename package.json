@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test src/export/imageGenerator.test.ts src/export/imageZip.test.ts src/export/pdfGenerator.test.ts src/rendering/handwritingRenderer.test.ts src/rendering/handwritingSamples.test.ts src/rendering/notebookText.test.ts src/rendering/personalGlyphs.test.ts src/storage/backup.test.ts src/storage/indexedDb.test.ts src/fonts/fontFace.test.ts"
+    "test": "node --experimental-strip-types --test src/export/imageGenerator.test.ts src/export/imageOutput.test.ts src/export/imageZip.test.ts src/export/pdfGenerator.test.ts src/rendering/handwritingRenderer.test.ts src/rendering/handwritingSamples.test.ts src/rendering/notebookText.test.ts src/rendering/personalGlyphs.test.ts src/storage/backup.test.ts src/storage/indexedDb.test.ts src/fonts/fontFace.test.ts"
   },
   "dependencies": {
     "jspdf": "^4.2.1",

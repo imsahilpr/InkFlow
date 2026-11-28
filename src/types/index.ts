@@ -1,4 +1,11 @@
 export type PaperStyle = 'ruled' | 'plain' | 'grid'
+export type PaperType = 'classic-ruled' | 'assignment-sheet' | 'plain' | 'graph' | 'dotted'
+export function paperTypeFromLegacyStyle(style: PaperStyle): PaperType {
+  return style === 'grid' ? 'graph' : style === 'plain' ? 'plain' : 'classic-ruled'
+}
+export function paperStyleForType(type: PaperType): PaperStyle {
+  return type === 'plain' ? 'plain' : type === 'graph' || type === 'dotted' ? 'grid' : 'ruled'
+}
 export type TextAlignment = 'left' | 'center' | 'right'
 export type DateFormat = 'locale' | 'short' | 'long' | 'iso'
 export type PageNumberPosition = 'bottom-left' | 'bottom-center' | 'bottom-right' | 'top-right'
@@ -41,6 +48,8 @@ export interface Assignment {
   content: string
   handwritingFontId: string | null
   paperStyle: PaperStyle
+  /** Optional for older records; absent values keep rendering through their legacy paperStyle. */
+  paperType?: PaperType
   fontSize: number
   lineSpacing: number
   handwritingRealism: HandwritingRealismLevel

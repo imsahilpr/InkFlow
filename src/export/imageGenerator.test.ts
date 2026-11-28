@@ -54,6 +54,11 @@ class FakeContext {
   setTransform() {}
   fillRect() { this.backgrounds.push(String(this.fillStyle)) }
   beginPath() {}
+  strokeRect() {}
+  roundRect() {}
+  rect() {}
+  arc() {}
+  fill() {}
   moveTo() {}
   lineTo() {}
   stroke() {}
@@ -174,4 +179,14 @@ test('image pages use the same page layout and handwriting renderer', async () =
   assert.deepEqual(canvases[0].context.drawn, rendered[0].canvas.getContext('2d') && (rendered[0].canvas as unknown as FakeCanvas).context.drawn)
   assert.equal(generated[0].pageNumber, rendered[0].pageNumber)
   assert.deepEqual(canvases[0].context.backgrounds, (rendered[0].canvas as unknown as FakeCanvas).context.backgrounds)
+})
+
+test('assignment sheet headers and body are included in generated image rendering', async () => {
+  const canvases: FakeCanvas[] = []
+  const sheet = { ...assignment, title: 'Science', content: 'Write below the header.', paperType: 'assignment-sheet' as const }
+  await generateAssignmentImages(sheet, undefined, { format: 'png' }, () => {}, canvasFactory(canvases))
+  assert.ok(canvases[0].context.drawn.includes('Science'))
+  assert.ok(canvases[0].context.drawn.includes('Topic'))
+  assert.ok(canvases[0].context.drawn.includes('Teacher’s Signature'))
+  assert.ok(canvases[0].context.drawn.join('').includes('Writebelowtheheader.'))
 })

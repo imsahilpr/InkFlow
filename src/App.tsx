@@ -24,6 +24,7 @@ function newAssignment(): Assignment {
     content: '',
     handwritingFontId: BUNDLED_HANDWRITING_FONT_ID,
     paperStyle: 'ruled',
+    paperType: 'classic-ruled',
     fontSize: DEFAULT_DOCUMENT_SETTINGS.fontSize,
     lineSpacing: DEFAULT_DOCUMENT_SETTINGS.lineSpacing,
     handwritingRealism: 'natural',

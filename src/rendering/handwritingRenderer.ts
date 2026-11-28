@@ -1,10 +1,13 @@
-import type { DateFormat, HandwritingRealismLevel, PageMargins, PageNumberPosition, PaperDimensions, PaperStyle, TextAlignment } from '../types'
+import type { DateFormat, HandwritingRealismLevel, PageMargins, PageNumberPosition, PaperDimensions, PaperStyle, PaperType, TextAlignment } from '../types'
 import type { RenderablePersonalGlyph } from './personalGlyphs'
 
 const CSS_PIXELS_PER_MM = 96 / 25.4
 export const RED_MARGIN_LINE_OFFSET_PX = 8
 export const RED_MARGIN_WRITING_INSET_PX = 12
 const PAPER_COLOR = '#fffdf7'
+function paperTypeFromLegacyStyle(style: PaperStyle): PaperType {
+  return style === 'grid' ? 'graph' : style === 'plain' ? 'plain' : 'classic-ruled'
+}
 let paperTexture: HTMLCanvasElement | OffscreenCanvas | null | undefined
 
 /** Return the writing area shared by the Canvas renderer and editable page overlay. */
@@ -12,6 +15,68 @@ export function getPageWritingBounds(width: number, margins: PageMargins, showMa
   const left = margins.left + (showMarginLine ? RED_MARGIN_WRITING_INSET_PX : 0)
   const right = width - margins.right
   return { left, right, width: Math.max(24, right - left) }
+}
+
+export interface PageLayout {
+  writingLeft: number
+  writingRight: number
+  writingWidth: number
+  writingTop: number
+  writingBottom: number
+  headerTop: number
+  headerHeight: number
+  headerDividerY: number
+  topicInput: { left: number; top: number; width: number; height: number }
+  headerFields: Array<{ label: string; x: number; width: number }>
+  footerTop: number
+}
+
+/** Shared page coordinates for Canvas paper decorations, writing, and the editable overlay. */
+export function getPageLayout(width: number, height: number, margins: PageMargins, paperType?: PaperType, showMarginLine = true, legacyPaperStyle: PaperStyle = 'ruled', scale = 1): PageLayout {
+  const type = paperType ?? paperTypeFromLegacyStyle(legacyPaperStyle)
+  const legacyLine = paperType === undefined
+  const marginVisible = showMarginLine && (legacyLine || type === 'classic-ruled' || type === 'assignment-sheet')
+  const writingLeft = margins.left + (marginVisible ? RED_MARGIN_WRITING_INSET_PX * scale : 0)
+  const writingRight = width - margins.right
+  const assignmentSheet = type === 'assignment-sheet'
+  const headerTop = margins.top
+  const headerHeight = assignmentSheet ? 12 * CSS_PIXELS_PER_MM * scale : 0
+  const headerDividerY = assignmentSheet ? margins.top + 15 * CSS_PIXELS_PER_MM * scale : margins.top
+  const writingTop = assignmentSheet ? margins.top + 18 * CSS_PIXELS_PER_MM * scale : margins.top
+  const footerHeight = assignmentSheet ? 20 * CSS_PIXELS_PER_MM * scale : 0
+  const footerTop = height - margins.bottom - footerHeight
+  const writingBottom = footerTop - (assignmentSheet ? 5 * CSS_PIXELS_PER_MM * scale : 0)
+  const gap = assignmentSheet ? 3 * CSS_PIXELS_PER_MM * scale : 0
+  const fieldWidth = Math.max(0, width - margins.left - margins.right - gap * 2)
+  const topicWidth = fieldWidth * 0.54
+  const dateWidth = fieldWidth * 0.25
+  const pageWidth = fieldWidth - topicWidth - dateWidth
+  const topicX = margins.left
+  const dateX = topicX + topicWidth + gap
+  const pageX = dateX + dateWidth + gap
+  const inputInset = 2 * CSS_PIXELS_PER_MM * scale
+  return {
+    writingLeft,
+    writingRight,
+    writingWidth: Math.max(24 * scale, writingRight - writingLeft),
+    writingTop,
+    writingBottom,
+    headerTop,
+    headerHeight,
+    headerDividerY,
+    topicInput: {
+      left: topicX + inputInset,
+      top: headerTop + 5.5 * CSS_PIXELS_PER_MM * scale,
+      width: Math.max(20 * scale, topicWidth - inputInset * 2),
+      height: 5 * CSS_PIXELS_PER_MM * scale,
+    },
+    headerFields: assignmentSheet ? [
+      { label: 'Topic', x: topicX, width: topicWidth },
+      { label: 'Date', x: dateX, width: dateWidth },
+      { label: 'Page No.', x: pageX, width: pageWidth },
+    ] : [],
+    footerTop,
+  }
 }
 
 function getPaperTexture(context: CanvasRenderingContext2D) {
@@ -40,6 +105,7 @@ function getPaperTexture(context: CanvasRenderingContext2D) {
 
 export interface HandwritingRenderSettings {
   paperStyle: PaperStyle
+  paperType?: PaperType
   paperDimensions: PaperDimensions
   margins: PageMargins
   fontFamily: string
@@ -66,6 +132,7 @@ export interface HandwritingRenderSettings {
   notebookLineSpacing?: number
   notebookLineColor?: string
   showMarginLine?: boolean
+  topicText?: string
   showDate?: boolean
   dateFormat?: DateFormat
   showPageNumbers?: boolean
@@ -145,7 +212,13 @@ export function clearHandwritingMetricsCache(fontFamily?: string) {
   for (const key of glyphWidthCache.keys()) if (key.startsWith(`${fontFamily}|`)) glyphWidthCache.delete(key)
 }
 
-function drawPaper(context: CanvasRenderingContext2D, width: number, height: number, settings: HandwritingRenderSettings, lineHeight: number, margins: PageMargins) {
+function formattedDate(settings: HandwritingRenderSettings) {
+  const now = new Date()
+  if (settings.dateFormat === 'iso') return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  return new Intl.DateTimeFormat(undefined, settings.dateFormat === 'short' ? { dateStyle: 'short' } : settings.dateFormat === 'long' ? { dateStyle: 'long' } : {}).format(now)
+}
+
+function drawPaper(context: CanvasRenderingContext2D, width: number, height: number, settings: HandwritingRenderSettings, lineHeight: number, margins: PageMargins, layout: PageLayout, currentPageNumber: number) {
   const background = PAPER_COLOR
   context.fillStyle = background
   context.fillRect(0, 0, width, height)
@@ -195,41 +268,94 @@ function drawPaper(context: CanvasRenderingContext2D, width: number, height: num
   }
   context.restore()
 
+  const type = settings.paperType ?? paperTypeFromLegacyStyle(settings.paperStyle)
+  const legacyStyle = settings.paperType === undefined
   context.save()
   context.lineWidth = 0.65
-  if (settings.paperStyle === 'ruled') {
+  if (type === 'classic-ruled' || type === 'assignment-sheet') {
     context.beginPath()
     context.strokeStyle = settings.notebookLineColor ? `${settings.notebookLineColor}77` : 'rgba(133, 164, 202, 0.36)'
     const gap = settings.notebookLineSpacing && settings.notebookLineSpacing > 0
       ? settings.notebookLineSpacing * CSS_PIXELS_PER_MM
       : Math.max(17, lineHeight)
-    for (let y = margins.top + gap; y < height - margins.bottom; y += gap) {
+    const lineTop = type === 'assignment-sheet' ? layout.writingTop : margins.top
+    for (let y = lineTop + gap; y < layout.writingBottom; y += gap) {
       context.moveTo(margins.left, Math.round(y) + 0.5)
       context.lineTo(width - margins.right, Math.round(y) + 0.5)
     }
     context.stroke()
-  } else if (settings.paperStyle === 'grid') {
+  } else if (type === 'graph') {
     context.beginPath()
-    context.strokeStyle = 'rgba(135, 165, 198, 0.24)'
-    const gap = Math.max(16, lineHeight * 0.72)
+    context.strokeStyle = legacyStyle ? 'rgba(135, 165, 198, 0.24)' : settings.notebookLineColor ? `${settings.notebookLineColor}55` : 'rgba(135, 165, 198, 0.24)'
+    const gap = legacyStyle ? Math.max(16, lineHeight * 0.72) : Math.max(8, (settings.notebookLineSpacing || 8) * CSS_PIXELS_PER_MM)
     for (let x = margins.left; x < width - margins.right; x += gap) {
-      context.moveTo(Math.round(x) + 0.5, margins.top)
-      context.lineTo(Math.round(x) + 0.5, height - margins.bottom)
+      context.moveTo(Math.round(x) + 0.5, layout.writingTop)
+      context.lineTo(Math.round(x) + 0.5, layout.writingBottom)
     }
-    for (let y = margins.top; y < height - margins.bottom; y += gap) {
+    for (let y = layout.writingTop; y < layout.writingBottom; y += gap) {
       context.moveTo(margins.left, Math.round(y) + 0.5)
       context.lineTo(width - margins.right, Math.round(y) + 0.5)
     }
     context.stroke()
+  } else if (type === 'dotted') {
+    const gap = Math.max(8, (settings.notebookLineSpacing || 8) * CSS_PIXELS_PER_MM)
+    context.fillStyle = settings.notebookLineColor ? `${settings.notebookLineColor}66` : 'rgba(133, 164, 202, 0.36)'
+    for (let y = layout.writingTop + gap / 2; y < layout.writingBottom; y += gap) {
+      for (let x = margins.left + gap / 2; x < width - margins.right; x += gap) {
+        context.beginPath()
+        if (typeof context.arc === 'function') context.arc(x, y, 0.8, 0, Math.PI * 2)
+        else context.fillRect(x, y, 1, 1)
+        if (typeof context.fill === 'function') context.fill()
+      }
+    }
   }
-  if (settings.showMarginLine !== false) {
+  const showMargin = settings.showMarginLine !== false && (legacyStyle || type === 'classic-ruled' || type === 'assignment-sheet')
+  if (showMargin) {
     context.beginPath()
     context.strokeStyle = 'rgba(213, 117, 117, 0.45)'
-    context.moveTo(margins.left + 8, margins.top)
-    context.lineTo(margins.left + 8, height - margins.bottom)
+    context.moveTo(margins.left + RED_MARGIN_LINE_OFFSET_PX, type === 'assignment-sheet' ? layout.writingTop : margins.top)
+    context.lineTo(margins.left + RED_MARGIN_LINE_OFFSET_PX, layout.writingBottom)
     context.stroke()
   }
   context.restore()
+
+  if (type === 'assignment-sheet') {
+    context.save()
+    context.strokeStyle = 'rgba(105, 117, 132, 0.55)'
+    context.fillStyle = '#59616b'
+    context.lineWidth = 0.75
+    const radius = 4
+    const labelFont = `${8.5}px Arial, sans-serif`
+    for (const field of layout.headerFields) {
+      context.beginPath()
+      if (typeof context.roundRect === 'function') context.roundRect(field.x, layout.headerTop, field.width, layout.headerHeight, radius)
+      else context.rect(field.x, layout.headerTop, field.width, layout.headerHeight)
+      context.stroke()
+      context.font = labelFont
+      context.textAlign = 'left'
+      context.fillText(field.label, field.x + 6, layout.headerTop + 12)
+      let value = ''
+      if (field.label === 'Topic') value = settings.topicText ?? ''
+      else if (field.label === 'Date' && settings.showDate) value = formattedDate(settings)
+      else if (field.label === 'Page No.' && settings.showPageNumbers) value = String(currentPageNumber)
+      if (value) {
+        context.font = '10px Arial, sans-serif'
+        context.fillText(value, field.x + 6, layout.headerTop + 31, Math.max(1, field.width - 12))
+      }
+    }
+    context.beginPath()
+    context.moveTo(margins.left, layout.headerDividerY)
+    context.lineTo(width - margins.right, layout.headerDividerY)
+    context.stroke()
+    const signatureY = layout.footerTop + 24
+    context.font = '9px Arial, sans-serif'
+    context.fillText('Teacher’s Signature', margins.left, signatureY)
+    context.beginPath()
+    context.moveTo(margins.left + 105, signatureY + 2)
+    context.lineTo(width - margins.right, signatureY + 2)
+    context.stroke()
+    context.restore()
+  }
 }
 
 function measureTracked(context: CanvasRenderingContext2D, text: string, tracking: number, fontKey: string, personalMetrics?: Map<string, number>, characterSpacing = 0, wordSpacing = 0) {
@@ -341,7 +467,8 @@ function drawHandwrittenLine(
 
   for (let wordIndex = 0; wordIndex < words.length; wordIndex += 1) {
     if (wordIndex > 0) cursorX += Math.max(fontSize * 0.16, normalSpace + wordSpacing + (random() * 2 - 1) * wordSpaceRange)
-    cursorX += (random() * 2 - 1) * maxWordAlignment
+    const wordAlignment = (random() * 2 - 1) * maxWordAlignment
+    cursorX += wordIndex === 0 ? Math.max(0, wordAlignment) : wordAlignment
     const wordBaseline = lineBaseline + (random() * 2 - 1) * maxWordShift
     const characters = Array.from(words[wordIndex])
     for (const character of characters) {
@@ -410,7 +537,8 @@ export function* iterateHandwritingPages(
     bottom: marginPixels(settings.margins.bottom, height),
     left: marginPixels(settings.margins.left, width),
   }
-  const writingBounds = getPageWritingBounds(width, margins, settings.showMarginLine !== false)
+  const pageLayout = getPageLayout(width, height, margins, settings.paperType, settings.showMarginLine !== false, settings.paperStyle)
+  const writingBounds = { left: pageLayout.writingLeft, right: pageLayout.writingRight, width: pageLayout.writingWidth }
   const textWidth = writingBounds.width
   const trackingForWrap = Math.min(0.12, fontSize * 0.005) * variation
   const fontKey = `${settings.fontFamily}|${fontSize}|${settings.fontStyle ?? 'normal'}|${settings.fontWeight ?? 400}`
@@ -434,7 +562,8 @@ export function* iterateHandwritingPages(
     personalMetrics.set(character, averageAdvance)
   }
   let pageNumber = 0
-  let baseline = margins.top + fontSize + verticalOffset
+  const initialBaseline = () => Math.max(pageLayout.writingTop + fontSize, pageLayout.writingTop + fontSize + verticalOffset)
+  let baseline = initialBaseline()
 
   const startPage = () => {
     const canvas = createCanvas()
@@ -450,14 +579,14 @@ export function* iterateHandwritingPages(
     const pageContext = canvas.getContext('2d')
     if (!pageContext) throw new Error('Your browser could not create a 2D canvas context.')
     pageContext.setTransform(resolutionDpi ? canvas.width / width : pixelRatio, 0, 0, resolutionDpi ? canvas.height / height : pixelRatio, 0, 0)
-    drawPaper(pageContext, width, height, settings, lineHeight, margins)
+    drawPaper(pageContext, width, height, settings, lineHeight, margins, pageLayout, pageNumber + 1)
     const fontStyle = settings.fontStyle === 'italic' ? 'italic ' : ''
     const fontWeight = Math.max(1, Math.min(1000, Math.round(settings.fontWeight ?? 400)))
     pageContext.font = `${fontStyle}${fontWeight} ${fontSize}px "${settings.fontFamily.replaceAll('"', '')}", sans-serif`
     pageContext.textBaseline = 'alphabetic'
     pageContext.fillStyle = '#3e4b5a'
     pageNumber += 1
-    if (settings.showDate) {
+    if (settings.showDate && settings.paperType !== 'assignment-sheet') {
       pageContext.save()
       pageContext.font = '10px Arial, sans-serif'
       pageContext.fillStyle = '#777777'
@@ -469,7 +598,7 @@ export function* iterateHandwritingPages(
       pageContext.fillText(date, width - margins.right, Math.max(12, margins.top * 0.65))
       pageContext.restore()
     }
-    if (settings.showPageNumbers) {
+    if (settings.showPageNumbers && settings.paperType !== 'assignment-sheet') {
       pageContext.save()
       pageContext.font = '10px Arial, sans-serif'
       pageContext.fillStyle = '#777777'
@@ -490,12 +619,12 @@ export function* iterateHandwritingPages(
     const layoutWidth = textWidth * 0.97
     const lines = wrapParagraph(context, paragraph, layoutWidth, trackingForWrap, fontKey, personalMetrics, characterSpacing, wordSpacing, settings.preserveFontMetrics)
     for (const line of lines) {
-      if (baseline > height - margins.bottom) {
+      if (baseline > pageLayout.writingBottom) {
         yield currentPage.page
         if (Number.isFinite(settings.maxPages) && pageNumber >= Math.max(1, Math.floor(settings.maxPages!))) return
         currentPage = startPage()
         context = currentPage.context
-        baseline = margins.top + fontSize
+        baseline = initialBaseline()
       }
       if (line) drawHandwrittenLine(context, line, writingBounds.left, baseline, fontSize, variation, random, fontKey, personalGlyphs, characterSpacing, wordSpacing, baselineOffset, settings.preserveFontMetrics, settings.textAlignment ?? 'left', layoutWidth, personalMetrics)
       baseline += lineHeight

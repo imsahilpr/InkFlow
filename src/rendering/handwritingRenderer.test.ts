@@ -14,6 +14,7 @@ class MockContext {
   drawn: Array<{ text: string; x: number; y: number; alpha: number }> = []
   images: Array<{ source: CanvasImageSource; x: number; y: number; width: number; height: number }> = []
   fills: string[] = []
+  dotFills = 0
   segments: Array<{ x1: number; y1: number; x2: number; y2: number; color: string }> = []
   gradientStops: string[] = []
   private pathStart: { x: number; y: number } | undefined
@@ -29,6 +30,11 @@ class MockContext {
   moveTo(x: number, y: number) { this.pathStart = { x, y } }
   lineTo(x: number, y: number) { if (this.pathStart) this.segments.push({ x1: this.pathStart.x, y1: this.pathStart.y, x2: x, y2: y, color: String(this.strokeStyle) }) }
   stroke() { this.strokeCount += 1 }
+  strokeRect() {}
+  roundRect() {}
+  rect() {}
+  arc() {}
+  fill() { this.dotFills += 1 }
   save() { this.stack.push({ x: this.offsetX, y: this.offsetY, alpha: this.globalAlpha }) }
   restore() { const point = this.stack.pop(); if (point) { this.offsetX = point.x; this.offsetY = point.y; this.globalAlpha = point.alpha } }
   translate(x: number, y: number) { this.offsetX += x; this.offsetY += y }
@@ -153,6 +159,33 @@ test('writing and wrapping stay inside the red-line and right-margin boundaries'
     assert.ok(glyphs.every((glyph) => glyph.x >= bounds.left - 1), `${textAlignment} text must start after the red line`)
     assert.ok(glyphs.every((glyph) => glyph.x + 14 * 0.56 <= bounds.right), `${textAlignment} text must stay before the right margin`)
   }
+})
+
+test('renders the five paper types with distinct decorations while retaining legacy ruled defaults', () => {
+  const classic = render('sample', { paperType: 'classic-ruled' }).canvases[0].context
+  const sheet = render('sample', { paperType: 'assignment-sheet', topicText: 'Science' }).canvases[0].context
+  const plain = render('sample', { paperType: 'plain' }).canvases[0].context
+  const graph = render('sample', { paperType: 'graph' }).canvases[0].context
+  const dotted = render('sample', { paperType: 'dotted' }).canvases[0].context
+  const legacy = render('sample').canvases[0].context
+  assert.ok(classic.segments.some((line) => line.y1 === line.y2))
+  assert.ok(sheet.drawn.some((glyph) => glyph.text === 'Science'))
+  assert.ok(sheet.drawn.some((glyph) => glyph.text === 'Teacher’s Signature'))
+  assert.equal(plain.segments.length, 0)
+  assert.ok(graph.segments.some((line) => line.x1 === line.x2))
+  assert.ok(dotted.dotFills > plain.dotFills)
+  assert.deepEqual(legacy.segments, classic.segments)
+})
+
+test('Assignment Sheet writing starts below its header and ends above the reserved footer', () => {
+  const { canvases } = render('write here', { paperType: 'assignment-sheet', topicText: 'Topic' })
+  const layout = canvases[0].context
+  const text = layout.drawn.find((glyph) => glyph.text === 'w')!
+  const headerLabel = layout.drawn.find((glyph) => glyph.text === 'Topic')!
+  const signature = layout.drawn.find((glyph) => glyph.text === 'Teacher’s Signature')!
+  assert.ok(text.y > headerLabel.y)
+  assert.ok(text.y < signature.y)
+  assert.ok(text.x >= baseSettings.margins.left * 96 / 25.4 + 12)
 })
 
 test('long content paginates and carries the paper style to every page', () => {

@@ -54,6 +54,15 @@ test('fills page setting defaults when restoring an older local backup', async (
   assert.equal(restored.assignments[0].dateFormat, 'locale')
   assert.equal(restored.assignments[0].pageNumberPosition, 'bottom-right')
   assert.equal(restored.assignments[0].notebookLineSpacing, 8)
+  assert.equal(restored.assignments[0].paperType, undefined)
+})
+
+test('preserves an explicitly selected paper type in local backup and restore', async () => {
+  const selected = { ...assignment, paperType: 'assignment-sheet' as const }
+  const file = new File([await createWorkspaceBackup([selected], [], [], [])], 'paper-type.json', { type: 'application/json' })
+  const restored = await readWorkspaceBackup(file)
+  assert.equal(restored.assignments[0].paperType, 'assignment-sheet')
+  assert.equal(restored.assignments[0].paperStyle, 'ruled')
 })
 
 test('rejects invalid JSON, unknown backup versions, and malformed binary payloads', async () => {
